@@ -131,5 +131,63 @@ ggplot(results, aes( pop_density, road_density)) +
 ggplot(results, aes( pop_density, road_density)) +
   # geom_bin2d(binwidth = 0.2) + 
   # scale_fill_continuous(low="lavenderblush", high="red")
-  geom_jitter() 
+  geom_jitter()
+
+# 2 - Export results, plots and map ----------------
+
+# ensure output folder exists
+dir.create("data/results/OQT", recursive = TRUE, showWarnings = FALSE)
+
+# write vector outputs
+tryCatch({
+  sf::st_write(results, "data/results/OQT/results_hex20_with_metrics.gpkg", delete_dsn = TRUE, quiet = TRUE)
+  readr::write_csv(sf::st_drop_geometry(results), "data/results/OQT/results_hex20_with_metrics.csv")
+  message("Wrote GeoPackage and CSV to data/results/OQT/")
+}, error = function(e) message("Failed to write results: ", conditionMessage(e)))
+
+# generate and save plots
+tryCatch({
+  p1 <- ggplot(results, aes(flood_percent, WpopCompBuild)) + geom_jitter(alpha = 0.6) + theme_minimal() + ggtitle("Flood % vs WpopCompBuild")
+  p2 <- ggplot(results, aes(pop_density, building_count)) + geom_jitter(alpha = 0.6) + theme_minimal() + ggtitle("Pop density vs Building count")
+  p3 <- ggplot(results, aes(flooded, WpopCompBuild)) + geom_boxplot() + theme_minimal() + ggtitle("Flooded vs WpopCompBuild")
+  p4 <- ggplot(results, aes(urban, WpopCompBuild)) + geom_boxplot() + theme_minimal() + ggtitle("Urban vs WpopCompBuild")
+  p5 <- ggplot(results, aes(pop_density, road_density)) + geom_jitter(alpha = 0.6) + theme_minimal() + ggtitle("Pop density vs Road density")
+
+  ggplot2::ggsave("data/results/OQT/plot_flood_vs_WpopCompBuild.png", p1, width = 7, height = 5, dpi = 150)
+  ggplot2::ggsave("data/results/OQT/plot_pop_vs_buildings.png", p2, width = 7, height = 5, dpi = 150)
+  ggplot2::ggsave("data/results/OQT/plot_flooded_box_WpopCompBuild.png", p3, width = 6, height = 4, dpi = 150)
+  ggplot2::ggsave("data/results/OQT/plot_urban_box_WpopCompBuild.png", p4, width = 6, height = 4, dpi = 150)
+  ggplot2::ggsave("data/results/OQT/plot_pop_vs_road.png", p5, width = 7, height = 5, dpi = 150)
+
+  message("Saved plots to data/results/OQT/")
+}, error = function(e) message("Failed to create/save plots: ", conditionMessage(e)))
+
+# create a simple interactive map (hex polygons colored by WpopCompBuild)
+tryCatch({
+  library(leaflet)
+  library(htmlwidgets)
+  pal <- colorNumeric("YlOrRd", domain = results$WpopCompBuild, na.color = "gray")
+  popup_fields <- function(r) {
+    paste0(
+      "hex: ", as.character(r$shapeID), "<br/>",
+      "WpopCompBuild: ", round(as.numeric(r$WpopCompBuild), 3), "<br/>",
+      "pop_density: ", round(as.numeric(r$pop_density), 2), "<br/>",
+      "building_count: ", as.character(r$building_count)
+    )
+  }
+  popup_vals <- sapply(seq_len(nrow(results)), function(i) popup_fields(results[i, , drop = TRUE]))
+  m <- leaflet::leaflet(results) %>%
+    leaflet::addProviderTiles("CartoDB.Positron") %>%
+    leaflet::addPolygons(fillColor = ~pal(WpopCompBuild),
+                         fillOpacity = 0.7,
+                         color = "#333333",
+                         weight = 0.2,
+                         popup = popup_vals) %>%
+    leaflet::addLegend("bottomright", pal = pal, values = results$WpopCompBuild, title = "WpopCompBuild")
+
+  htmlwidgets::saveWidget(m, file = "data/results/OQT/map_results_hex20.html", selfcontained = TRUE)
+  message("Saved interactive map to data/results/OQT/map_results_hex20.html")
+}, error = function(e) message("Failed to build/save map: ", conditionMessage(e)))
+
+# end of appended code
 

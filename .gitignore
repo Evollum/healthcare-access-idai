@@ -56,3 +56,11 @@ docs/manuscript
 
 # translation temp files
 po/*~
+
+# data and generated outputs
+data/download/
+data/results/
+*.gpkg
+*.tif
+*.zip
+*.html

@@ -1,0 +1,26 @@
+# OQT results (data/results/OQT)
+
+This folder contains outputs produced by src/6_OQT/results_analysis.R.
+
+Files generated
+
+- results_hex20_with_metrics.gpkg — GeoPackage with hex polygons and computed metrics.
+- results_hex20_with_metrics.csv — Tabular export (attributes only).
+- map_results_hex20.html — Interactive Leaflet map (open in a browser).
+- plot_flood_vs_WpopCompBuild.png, plot_pop_vs_buildings.png, plot_flooded_box_WpopCompBuild.png, plot_urban_box_WpopCompBuild.png, plot_pop_vs_road.png — Exploratory plots.
+
+How to reproduce
+
+1. Run the analysis to (re)create outputs:
+   Rscript src/6_OQT/results_analysis.R
+
+2. Open the interactive map (macOS):
+   open data/results/OQT/map_results_hex20.html
+
+3. View data in QGIS or other GIS tools:
+   - Open data/results/OQT/results_hex20_with_metrics.gpkg
+
+Notes
+
+- Ensure required R packages are installed (run src/install.packages.R).
+- If files are missing, run the pipeline steps from src/1_data_preparation and src/5_data_completeness first.ß

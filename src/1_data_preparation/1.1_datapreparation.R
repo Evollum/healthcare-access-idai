@@ -6,10 +6,62 @@
 
 
 # 1 Libraries ---------------------------------
-library(rgeoboundaries) # get border data
+# Try rgeoboundaries, otherwise fall back to rnaturalearth
+use_rgeoboundaries <- FALSE
+if (requireNamespace("rgeoboundaries", quietly = TRUE)) {
+  library(rgeoboundaries) # get border data
+  use_rgeoboundaries <- TRUE
+} else {
+  message("rgeoboundaries not available — falling back to rnaturalearth for country boundaries")
+  if (!requireNamespace("rnaturalearth", quietly = TRUE)) {
+    message("Please install rnaturalearth: install.packages('rnaturalearth')")
+  } else {
+    library(rnaturalearth)
+  }
+}
 library(tidyverse) # get data wrangling functions
 library(sf) # spatial stuff
 library(raster)
+
+# ensure tictoc is available for timing (safe load)
+if (!requireNamespace("tictoc", quietly = TRUE)) {
+  message("tictoc not installed — attempting to install now...")
+  tryCatch(install.packages("tictoc", repos = "https://cloud.r-project.org"), error = function(e) {
+    message("  Could not install tictoc automatically: ", conditionMessage(e))
+  })
+}
+if (requireNamespace("tictoc", quietly = TRUE)) {
+  library(tictoc)
+} else {
+  # provide no-op replacements so the script continues
+  tic <- function(...) invisible(NULL)
+  toc <- function(..., log = FALSE, quiet = FALSE) invisible(NULL)
+  tic.log <- function(...) NULL
+  tic.clearlog <- function(...) invisible(NULL)
+  message("Warning: tictoc not available — timing calls will be no-ops.")
+}
+# helper: safe downloader used below
+safe_download <- function(url, dest, mode = "wb", quiet = FALSE, extra = list()) {
+  message("Downloading: ", url, " -> ", dest)
+  try_res <- tryCatch({
+    if (requireNamespace("curl", quietly = TRUE)) {
+      h <- curl::curl_fetch_disk(url, destfile = dest)
+      if (!is.null(h$status) && h$status >= 400) stop("HTTP status ", h$status)
+    } else {
+      res <- download.file(url, destfile = dest, mode = mode, quiet = quiet)
+      if (is.numeric(res) && res != 0) stop("download.file returned ", res)
+    }
+    TRUE
+  }, error = function(e) {
+    message("  Download failed: ", conditionMessage(e))
+    FALSE
+  })
+  if (!try_res && file.exists(dest)) {
+    message("  Removing incomplete file: ", dest)
+    try(file.remove(dest), silent = TRUE)
+  }
+  invisible(try_res)
+}
 
 source("src/1_data_preparation/1.0_download_ohsome.R") # get ohsome data
 
@@ -53,8 +105,36 @@ country <- "MOZ" # use the ISO code alpha 3 of the country of interest
     # Set the name of the output file
     boundary_name <- paste0(country, "_adm0_boundary")
     # Download the boundary from geoboundaries
-    boundary <- gb_adm0(country = country, type = "SSCGS")
-    # write to gpkg
+    if (use_rgeoboundaries) {
+      boundary <- gb_adm0(country = country, type = "SSCGS")
+    } else {
+      # rnaturalearth fallback: robust matching by multiple fields (ISO3/ISO2/names/partial)
+      rn <- rnaturalearth::ne_countries(returnclass = "sf")
+      match_idx <- integer(0)
+      # try common ISO fields
+      if ("iso_a3" %in% names(rn)) match_idx <- which(toupper(rn$iso_a3) == toupper(country))
+      if (length(match_idx) == 0 && "iso_a2" %in% names(rn)) match_idx <- which(toupper(rn$iso_a2) == toupper(country))
+      if (length(match_idx) == 0 && "adm0_a3" %in% names(rn)) match_idx <- which(toupper(rn$adm0_a3) == toupper(country))
+      # try exact match on common name fields
+      if (length(match_idx) == 0) {
+        name_fields <- intersect(c("name","name_long","admin","sovereignt","formal_en"), names(rn))
+        for (f in name_fields) {
+          if (length(match_idx) == 0) match_idx <- which(tolower(as.character(rn[[f]])) == tolower(country))
+        }
+      }
+      # fallback: partial / regex match on admin/name
+      if (length(match_idx) == 0) {
+        for (f in c("admin","name")) {
+          if (f %in% names(rn) && length(match_idx) == 0) {
+            match_idx <- grep(country, rn[[f]], ignore.case = TRUE)
+          }
+        }
+      }
+      if (length(match_idx) == 0) stop("Country not found in rnaturalearth: ", country)
+      boundary <- rn[match_idx, , drop = FALSE]
+      if (is.null(boundary$shapeGroup)) boundary$shapeGroup <- country
+    }
+# write to gpkg
     st_write(boundary,
              dsn = paste0("data/download/boundary/", boundary_name, ".gpkg"),
              layer = boundary_name,
@@ -157,7 +237,12 @@ country <- "MOZ" # use the ISO code alpha 3 of the country of interest
     download_pop_path <-paste0("data/download/population/population_2020_const_",
                                country,
                                ".tif") # first we set the path to download the file
-    download.file(worldpop, download_pop_path) # then we download it
+    if (!file.exists(download_pop_path)) {
+      success <- safe_download(worldpop, download_pop_path)
+      if (!success) message("Population download failed or not available: ", worldpop)
+    } else {
+      message("Population file already exists: ", download_pop_path)
+    }
 
               ## stop timestamp for the section
               toc(log = TRUE, quiet = TRUE)
@@ -186,4 +271,4 @@ country <- "MOZ" # use the ISO code alpha 3 of the country of interest
     message( "step 5 - Download population data: ")
     message( paste0("Country: ", country))
     message( "Population file downloaded")
-    
+

@@ -1,0 +1,31 @@
+{
+  "version": "2.0.0",
+  "tasks": [
+    {
+      "label": "Repo: installer + smoke-test",
+      "type": "shell",
+      "command": "bash",
+      "args": [
+        "-lc",
+        "Rscript src/install.packages.R && Rscript src/1_data_preparation/1.1_datapreparation.R && Rscript src/1_data_preparation/1.2_floods_data_preparation.R && mkdir -p data/results/completeness && Rscript src/5_data_completeness/osm_completeness_aggreg.R && Rscript src/5_data_completeness/osm_completeness_plot_aggreg.R"
+      ],
+      "presentation": {
+        "echo": true,
+        "reveal": "always",
+        "panel": "new"
+      },
+      "problemMatcher": []
+    },
+    {
+      "label": "Repo: run installer only",
+      "type": "shell",
+      "command": "Rscript src/install.packages.R",
+      "presentation": {
+        "echo": true,
+        "reveal": "always",
+        "panel": "shared"
+      },
+      "problemMatcher": []
+    }
+  ]
+}
